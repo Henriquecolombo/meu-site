@@ -1,0 +1,5 @@
+1. Edite js/config.js (nome, WhatsApp, Instagram, foto) e js/veiculos.js (modelos/versões/textos).
+2. Baixe as fotos:  python tools/baixar_imagens.py   (precisa de Python 3 e internet)
+3. Teste local: extensão Live Server do VS Code (ou python -m http.server).
+4. Suba tudo no GitHub e ative Settings > Pages. (Fotos/marcas VW: use com autorização da VW/Comasa.)
+Avaliações ficam no navegador (localStorage); troque getAvaliacoes/saveAvaliacao em js/app.js por seu banco.
