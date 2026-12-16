@@ -1,6 +1,0 @@
-[
- {"nome":"Organizador de fotos","desc":"Organiza as pastas de fotos dos veículos e aplica as molduras.","arquivo":"programas/organizador-de-fotos.html"},
- {"nome":"Verificador de fotos por placa","desc":"Consulta uma lista de placas na planilha e mostra quem tem foto.","arquivo":"programas/verificador-de-fotos.html"},
- {"nome":"Análise por planilha e placas","desc":"Km por ano e comparação com a FIPE para várias placas.","arquivo":"programas/analise-por-planilha.html"},
- {"nome":"Análise rápida de veículo","desc":"Km e FIPE de um veículo, digitando os dados.","arquivo":"programas/analise-rapida.html"}
-]
