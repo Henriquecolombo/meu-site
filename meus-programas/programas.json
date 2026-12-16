@@ -18,10 +18,5 @@
   "nome": "Análise rápida de veículo",
   "desc": "Km e FIPE de um veículo, digitando os dados.",
   "arquivo": "programas/analise-rapida.html"
- },
- {
-  "nome": "teste",
-  "desc": "teste",
-  "arquivo": "programas/teste.html"
  }
 ]
