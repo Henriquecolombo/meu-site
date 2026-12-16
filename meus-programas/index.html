@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meus programas</title>
+<style>
+:root{--f:#eef2f8;--c:#fff;--t:#001e50;--m:#53627c;--l:#c9d3e3;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--f:#07132b;--c:#10213f;--t:#eef3ff;--m:#a6b4cf;--l:#2b3f66;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--f);color:var(--t);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
+main{max-width:940px;margin:auto;padding:32px 18px}h1{font-weight:300;font-size:2.4rem;margin:0 0 18px}
+input,select,button{font:inherit;color:var(--t);background:var(--c);border:1px solid var(--l);border-radius:8px;padding:10px 12px;width:100%}
+button{cursor:pointer;background:#001e50;color:#fff;border-color:#00a7e1;font-weight:600}
+:focus-visible{outline:3px solid #00a7e1;outline-offset:2px}
+#lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin:18px 0 32px}
+#lista a{display:block;min-height:150px;padding:20px;background:#001e50;color:#fff;text-decoration:none;border-radius:26px 0;border-bottom:6px solid #00a7e1}
+#lista a:hover{background:#06307a;border-color:#1fbf57}#lista b{display:block;font-size:1.3rem;line-height:1.2;margin-bottom:8px}#lista span{color:#c8d6f2}
+details{background:var(--c);border:1px solid var(--l);border-radius:12px;padding:16px}summary{cursor:pointer;font-weight:600}
+label{display:block;margin-top:12px;color:var(--m)}label input,label select{margin-top:4px}label.ck input{width:auto;margin-right:8px}
+.b{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}.b button{flex:1;min-width:180px}#msg{min-height:1.5em;font-weight:600}
+</style></head><body><main>
+<h1>Meus programas</h1>
+<input id="busca" type="search" placeholder="Buscar programa" aria-label="Buscar programa">
+<div id="lista"></div>
+<details><summary>Adicionar ou atualizar programa</summary>
+<label>O que fazer<select id="alvo"></select></label>
+<label>Arquivos (HTML e imagens; pode selecionar vários)<input id="arq" type="file" multiple></label>
+<label>Ou uma pasta inteira (no computador)<input id="pasta" type="file" webkitdirectory></label>
+<label>Nome<input id="nome"></label>
+<label>Descrição curta<input id="desc"></label>
+<label>Repositório (usuario/repositorio)<input id="repo"></label>
+<label>Token do GitHub<input id="tok" type="password" autocomplete="off"></label>
+<label class="ck"><input id="lembrar" type="checkbox">Lembrar o token neste computador</label>
+<div class="b"><button id="pub">Publicar no GitHub</button><button id="rem">Tirar da lista</button></div>
+<p id="msg" role="status"></p>
+</details>
+</main>
+<script>
+const $=id=>document.getElementById(id);let itens=[{"nome": "Organizador de fotos", "desc": "Organiza as pastas de fotos dos veículos e aplica as molduras.", "arquivo": "programas/organizador-de-fotos.html"}, {"nome": "Verificador de fotos por placa", "desc": "Consulta uma lista de placas na planilha e mostra quem tem foto.", "arquivo": "programas/verificador-de-fotos.html"}, {"nome": "Análise por planilha e placas", "desc": "Km por ano e comparação com a FIPE para várias placas.", "arquivo": "programas/analise-por-planilha.html"}, {"nome": "Análise rápida de veículo", "desc": "Km e FIPE de um veículo, digitando os dados.", "arquivo": "programas/analise-rapida.html"}];
+function ler(k){try{return localStorage.getItem(k)||''}catch(e){return''}}
+function gravar(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+const url=c=>c.split('/').map(encodeURIComponent).join('/');
+function mostrar(){
+ const q=$('busca').value.toLowerCase();$('lista').replaceChildren();
+ for(const p of itens){if(!(p.nome+' '+p.desc).toLowerCase().includes(q))continue;
+  const a=document.createElement('a'),b=document.createElement('b'),s=document.createElement('span');
+  a.href=url(p.arquivo);b.textContent=p.nome;s.textContent=p.desc;a.append(b,s);$('lista').append(a)}
+ if(!$('lista').children.length)$('lista').textContent='Nenhum programa encontrado.';
+}
+function opcoes(){$('alvo').replaceChildren(new Option('Adicionar novo programa',''),...itens.map(p=>new Option('Atualizar: '+p.nome,p.arquivo)))}
+$('busca').oninput=mostrar;
+$('arq').onchange=()=>$('pasta').value='';$('pasta').onchange=()=>$('arq').value='';
+$('alvo').onchange=()=>{const p=itens.find(x=>x.arquivo===$('alvo').value);$('nome').value=p?p.nome:'';$('desc').value=p?p.desc:''};
+const dono=location.hostname.endsWith('.github.io')?location.hostname.split('.')[0]:'';
+$('repo').value=ler('atalhos_repo')||(dono?dono+'/'+(location.pathname.split('/').filter((x,i,a)=>x&&!x.endsWith('.html'))[0]||dono+'.github.io'):'');
+$('tok').value=ler('atalhos_token');$('lembrar').checked=!!$('tok').value;
+
+async function api(caminho,corpo){
+ const endereco='https://api.github.com/repos/'+$('repo').value.trim()+'/contents/'+url(caminho);
+ const r=await fetch(endereco,{method:corpo?'PUT':'GET',cache:'no-store',headers:{Authorization:'Bearer '+$('tok').value.trim(),Accept:'application/vnd.github+json'},body:corpo&&JSON.stringify(corpo)});
+ if(r.status===404&&!corpo)return null;
+ if(!r.ok)throw Error(r.status===401?'Token inválido ou vencido.':r.status===403||r.status===404?'Sem permissão. Confira o repositório e se o token tem Contents: Read and write.':'O GitHub respondeu erro '+r.status+'. Tente de novo.');
+ return r.json();
+}
+const b64=blob=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result.split(',')[1]);f.onerror=no;f.readAsDataURL(blob)});
+const texto=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+
+function planejar(arquivos,alvo,base){
+ const lista=arquivos.map(f=>({f,rel:f.webkitRelativePath?f.webkitRelativePath.split('/').slice(1).join('/'):f.name}))
+  .filter(x=>!x.rel.split('/').some(s=>s.startsWith('.'))&&!/(^|\/)(thumbs\.db|desktop\.ini)$/i.test(x.rel));
+ const htmls=lista.filter(x=>!x.rel.includes('/')&&/\.html?$/i.test(x.rel));
+ const principal=htmls.find(x=>x.rel.toLowerCase()==='index.html')||(htmls.length===1?htmls[0]:null);
+ if(!lista.length)return{caminho:alvo,envios:[]};
+ const sozinho=lista.length===1&&principal;
+ let caminho=alvo,dir;
+ if(!alvo){
+  if(!principal)throw Error('Inclua o HTML principal: um único .html ou um chamado index.html.');
+  caminho=sozinho?'programas/'+base+'.html':'programas/'+base+'/'+principal.rel;
+ }else if(alvo.split('/').length===2&&principal&&!sozinho){
+  caminho=alvo.replace(/\.html?$/i,'')+'/'+principal.rel;
+ }
+ dir=caminho.slice(0,caminho.lastIndexOf('/')+1);
+ return{caminho,envios:lista.map(x=>({f:x.f,destino:x===principal?caminho:dir+x.rel}))};
+}
+
+async function salvar(remover){
+ const alvo=$('alvo').value,arquivos=[...$('arq').files,...$('pasta').files],nome=$('nome').value.trim(),msg=t=>$('msg').textContent=t;
+ if(!$('repo').value.trim()||!$('tok').value.trim())return msg('Preencha o repositório e o token.');
+ if(remover&&!alvo)return msg('Escolha em "O que fazer" o programa a tirar da lista.');
+ if(!remover&&(!nome||(!alvo&&!arquivos.length)))return msg('Informe o nome e escolha os arquivos.');
+ $('pub').disabled=$('rem').disabled=true;msg('Enviando...');
+ try{
+  const atual=await api('programas.json');
+  let lista=atual?JSON.parse(texto(atual.content)):[...itens];
+  if(remover)lista=lista.filter(p=>p.arquivo!==alvo);
+  else{
+   const base=nome.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'programa';
+   const{caminho,envios}=planejar(arquivos,alvo,base);
+   if(!alvo&&lista.some(p=>p.arquivo===caminho||p.arquivo.startsWith('programas/'+base+'/')||p.arquivo==='programas/'+base+'.html'))throw Error('Já existe um programa com esse nome. Use "Atualizar".');
+   let n=0;
+   for(const e of envios){
+    msg('Enviando '+(++n)+' de '+envios.length+'...');
+    const velho=await api(e.destino);
+    await api(e.destino,{message:'Envia '+e.destino,content:await b64(e.f),sha:velho?velho.sha:undefined});
+   }
+   const item={nome,desc:$('desc').value.trim(),arquivo:caminho},i=lista.findIndex(p=>p.arquivo===(alvo||caminho));
+   i<0?lista.push(item):lista[i]=item;
+  }
+  await api('programas.json',{message:'Atualiza a lista',content:await b64(new Blob([JSON.stringify(lista,null,1)])),sha:atual?atual.sha:undefined});
+  gravar('atalhos_repo',$('repo').value.trim());gravar('atalhos_token',$('lembrar').checked?$('tok').value.trim():'');
+  itens=lista;mostrar();opcoes();$('arq').value=$('pasta').value=$('nome').value=$('desc').value='';
+  msg('Salvo no GitHub. O site leva cerca de 1 a 2 minutos para atualizar.');
+ }catch(e){msg(e.message)}
+ $('pub').disabled=$('rem').disabled=false;
+}
+$('pub').onclick=()=>salvar(false);$('rem').onclick=()=>salvar(true);
+mostrar();opcoes();
+fetch('programas.json',{cache:'no-store'}).then(r=>r.json()).then(l=>{itens=l;mostrar();opcoes()}).catch(()=>{});
+</script></body></html>
