@@ -315,6 +315,7 @@ td select{
 const $ = id => document.getElementById(id);
 const FIPE_API = "https://parallelum.com.br/fipe/api/v1/carros/marcas";
 const KM_BAIXA_LIMITE = 10000;
+const IDADE_MAXIMA_BAIXA_KM = 5; // ano atual menos ano de fabricação
 
 // Exemplos realistas alinhados ao formato exportado (ArquivoExportação_261214095640321.xls)
 const SAMPLE_EXPORT_ROWS = [
@@ -804,9 +805,9 @@ async function selectVersion(item, idx) {
   item.fipeMonth = detail.MesReferencia || "";
 }
 
-// Calcula km/ano (ano atual 2026 e ano de fabricação "Fab.") e diferença vs. FIPE
+// Calcula km/ano (ano atual do computador e ano de fabricação "Fab.") e diferença vs. FIPE
 function calcItemMetrics(item) {
-  const currentYear = 2026;
+  const currentYear = new Date().getFullYear();
   let kmPerYear = null;
   let kmStatus = "Sem dados";
   let kmLow = null;
@@ -814,8 +815,9 @@ function calcItemMetrics(item) {
   if (item.fab && item.km !== null && item.km !== undefined) {
     const yearsInUse = Math.max(1, currentYear - item.fab);
     kmPerYear = Math.round(item.km / yearsInUse);
-    kmLow = kmPerYear <= KM_BAIXA_LIMITE;
-    kmStatus = kmLow ? "Baixa" : "Não é baixa";
+    const dentroDaIdade = currentYear - item.fab <= IDADE_MAXIMA_BAIXA_KM;
+    kmLow = dentroDaIdade && kmPerYear <= KM_BAIXA_LIMITE;
+    kmStatus = kmLow ? "Baixa" : dentroDaIdade ? "Não é baixa" : "Não é baixa (mais de 5 anos)";
   }
 
   let diffValue = null;
@@ -987,9 +989,9 @@ function renderSummary() {
       <div class="k-sub">${totalSearched - foundCount} não localizada(s)</div>
     </div>
     <div class="kpi">
-      <div class="k-label">Com km/ano baixo (&le; 10.000)</div>
+      <div class="k-label">Baixa quilometragem</div>
       <div class="k-num ok">${lowKmCount}</div>
-      <div class="k-sub">Base: ano 2026 e fabricação ("Fab.")</div>
+      <div class="k-sub">Até 5 anos (fab. ${new Date().getFullYear() - IDADE_MAXIMA_BAIXA_KM} ou mais novo) e até 10.000 km/ano</div>
     </div>
     <div class="kpi">
       <div class="k-label">Média de diferença vs. FIPE</div>
