@@ -288,7 +288,7 @@ td select{min-width:210px;padding:5px 8px;font-size:13px}
             type="number"
             id="anoMod"
             min="1970"
-            max="2028"
+            max="2028" data-ano-max
             placeholder="Ex.: 2022"
           >
         </div>
@@ -299,7 +299,7 @@ td select{min-width:210px;padding:5px 8px;font-size:13px}
             type="number"
             id="anoFab"
             min="1970"
-            max="2028"
+            max="2028" data-ano-max
             placeholder="Ex.: 2021"
           >
           <span class="hint">Usado no cálculo de km/ano se informado; senão usa o Ano modelo.</span>
@@ -401,6 +401,9 @@ td select{min-width:210px;padding:5px 8px;font-size:13px}
 const $ = id => document.getElementById(id);
 const API_BASE = "https://parallelum.com.br/fipe/api/v1/carros/marcas";
 const KM_BAIXA_LIMITE = 10000;
+const IDADE_MAXIMA_BAIXA_KM = 5; // ano atual menos ano de fabricação
+// O limite dos campos de ano acompanha a data do computador
+document.querySelectorAll("[data-ano-max]").forEach(el => el.max = new Date().getFullYear() + 2);
 
 // Estado da sessão: lista de veículos analisados e cache em memória
 let items = [];
@@ -469,10 +472,10 @@ function parseNum(v) {
   return Number.isFinite(n) ? n : null;
 }
 
-// Extrai ano de 4 dígitos (1970..2028) caso o usuário escreva no nome do modelo
+// Extrai ano de 4 dígitos (1970 até o ano que vem) caso o usuário escreva no nome do modelo
 function extractYearFromText(text) {
-  const m = String(text ?? "").match(/\b(19[7-9]\d|20[0-2]\d)\b/);
-  return m ? parseInt(m[1], 10) : null;
+  const m = String(text ?? "").match(/\b(19[7-9]\d|20\d\d)\b/);
+  return m && Number(m[1]) <= new Date().getFullYear() + 1 ? parseInt(m[1], 10) : null;
 }
 
 // Consulta a API FIPE com cache em memória e localStorage
@@ -685,8 +688,9 @@ function computeMetrics(item) {
   if (baseYear && item.km !== null && item.km !== undefined) {
     const yearsInUse = Math.max(1, currentYear - baseYear);
     kmPerYear = Math.round(item.km / yearsInUse);
-    kmIsLow = kmPerYear <= KM_BAIXA_LIMITE;
-    kmClass = kmIsLow ? "Baixa" : "Não é baixa";
+    const dentroDaIdade = currentYear - baseYear <= IDADE_MAXIMA_BAIXA_KM;
+    kmIsLow = dentroDaIdade && kmPerYear <= KM_BAIXA_LIMITE;
+    kmClass = kmIsLow ? "Baixa" : dentroDaIdade ? "Não é baixa" : "Não é baixa (mais de 5 anos)";
   }
 
   let diffValue = null;
