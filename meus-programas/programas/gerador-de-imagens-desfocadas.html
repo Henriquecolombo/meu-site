@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Compositor de Veículos Pro (1440x1080)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Biblioteca JSZip para exportação em lote -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Estilos do Slider estilo Volume */
+        input[type=range].volume-slider {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #374151;
+            border-radius: 9999px;
+            outline: none;
+            transition: background 0.15s ease-in-out;
+        }
+
+        input[type=range].volume-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #ffffff;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+            border: 3px solid #3b82f6;
+            transition: transform 0.1s ease;
+        }
+
+        input[type=range].volume-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+
+        /* Cursor de arrastar no canvas */
+        .canvas-draggable {
+            cursor: grab;
+            touch-action: none;
+        }
+        .canvas-draggable:active {
+            cursor: grabbing;
+        }
+
+        /* Padrão xadrez para fundo transparente */
+        .checkerboard {
+            background-image: 
+                linear-gradient(45deg, #1f2937 25%, transparent 25%), 
+                linear-gradient(-45deg, #1f2937 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #1f2937 75%), 
+                linear-gradient(-45deg, transparent 75%, #1f2937 75%);
+            background-size: 16px 16px;
+            background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+        }
+    </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen selection:bg-blue-600 selection:text-white">
+
+    <!-- Barra Superior Fixa -->
+    <header class="bg-gray-900/95 backdrop-blur-md border-b border-gray-800 sticky top-0 z-30">
+        <div class="container mx-auto px-4 py-4 max-w-[1600px] flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-gradient-to-br from-blue-500 to-indigo-600 p-2.5 rounded-xl shadow-lg shadow-blue-900/30">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                        Estúdio Veículos <span class="text-blue-400">1440×1080</span>
+                    </h1>
+                    <p class="text-xs text-gray-400">Edição em lote, enquadramento livre, desfoque e exportação ZIP</p>
+                </div>
+            </div>
+
+            <!-- Ações Principais -->
+            <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-end">
+                <label class="flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 text-white text-sm font-semibold py-2.5 px-4 rounded-xl cursor-pointer transition border border-gray-700">
+                    <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                    <span>Adicionar Veículos</span>
+                    <input type="file" id="vehicle-input" accept="image/*" multiple class="hidden" />
+                </label>
+
+                <button id="download-zip-btn" disabled class="flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white text-sm font-bold py-2.5 px-5 rounded-xl transition shadow-lg shadow-emerald-950/50 disabled:opacity-40 disabled:cursor-not-allowed">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    <span id="zip-btn-text">Baixar Todas em ZIP (0)</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Notificação Toast -->
+    <div id="toast" class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-gray-800 border border-gray-700 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3">
+            <span id="toast-icon" class="text-blue-400">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            </span>
+            <span id="toast-message" class="text-sm font-medium">Mensagem</span>
+        </div>
+    </div>
+
+    <main class="container mx-auto px-4 py-6 max-w-[1600px]">
+        <div class="flex flex-col xl:flex-row gap-6 items-start">
+
+            <!-- COLUNA ESQUERDA: Configurações Globais e Lista de Veículos -->
+            <aside class="w-full xl:w-[380px] shrink-0 flex flex-col gap-5">
+                
+                <!-- Card 1: Moldura Global -->
+                <div class="bg-gray-900 rounded-2xl p-5 border border-gray-800 shadow-xl">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-2">
+                            <span class="bg-blue-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-[11px]">1</span>
+                            Moldura Sobreposta (PNG)
+                        </h2>
+                        <button id="remove-frame-btn" class="hidden text-xs text-red-400 hover:text-red-300 font-medium">Remover</button>
+                    </div>
+
+                    <label class="flex justify-center items-center gap-2 w-full bg-gray-800 hover:bg-gray-750 text-gray-200 text-sm font-medium py-3 px-4 rounded-xl cursor-pointer transition border border-dashed border-gray-600 hover:border-blue-500">
+                        <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                        <span id="frame-btn-text">Carregar Moldura PNG</span>
+                        <input type="file" id="frame-input" accept="image/png, image/webp, image/jpeg" class="hidden" />
+                    </label>
+
+                    <div id="frame-preview-box" class="hidden mt-3 p-2 bg-gray-950 rounded-xl border border-gray-800">
+                        <div class="h-20 checkerboard rounded-lg flex items-center justify-center overflow-hidden">
+                            <img id="frame-thumbnail" class="max-h-full max-w-full object-contain" alt="Preview da Moldura" />
+                        </div>
+                        <p class="text-[11px] text-emerald-400 mt-1.5 text-center font-medium">✓ Moldura aplicada sobre todos os veículos (1440×1080)</p>
+                    </div>
+                </div>
+
+                <!-- Card 2: Controle de Desfoque (Estilo Volume) -->
+                <div class="bg-gray-900 rounded-2xl p-5 border border-gray-800 shadow-xl">
+                    <div class="flex justify-between items-center mb-3">
+                        <h2 class="text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-2">
+                            <span class="bg-blue-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-[11px]">2</span>
+                            Desfoque Gaussiano
+                        </h2>
+                        <span id="blur-value" class="text-blue-400 font-mono font-bold bg-gray-950 border border-gray-800 px-2.5 py-0.5 rounded-lg text-xs">0px</span>
+                    </div>
+
+                    <div class="flex items-center gap-3 mb-3">
+                        <svg class="w-4 h-4 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                        <input type="range" id="blur-slider" class="volume-slider" min="0" max="45" value="0" step="1">
+                        <svg class="w-5 h-5 text-blue-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"></path></svg>
+                    </div>
+
+                    <div class="flex items-center justify-between pt-2 border-t border-gray-800">
+                        <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer select-none">
+                            <input type="checkbox" id="sync-blur-checkbox" checked class="rounded bg-gray-800 border-gray-600 text-blue-600 focus:ring-blue-500">
+                            <span>Sincronizar em todos os veículos</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Card 3: Lista de Veículos Adicionados -->
+                <div class="bg-gray-900 rounded-2xl p-5 border border-gray-800 shadow-xl flex flex-col max-h-[520px]">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-2">
+                            <span class="bg-blue-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-[11px]">3</span>
+                            Veículos (<span id="vehicle-count">0</span>)
+                        </h2>
+                        <span class="text-[11px] text-gray-500">Ctrl+V para colar</span>
+                    </div>
+
+                    <!-- Dropzone rápida na barra lateral -->
+                    <div id="dropzone" class="border-2 border-dashed border-gray-700 hover:border-blue-500 bg-gray-950/60 rounded-xl p-4 text-center cursor-pointer transition mb-3">
+                        <p class="text-xs text-gray-300 font-medium">Arraste fotos aqui, clique ou use <kbd class="bg-gray-800 px-1.5 py-0.5 rounded text-blue-400 border border-gray-700">Ctrl+V</kbd></p>
+                    </div>
+
+                    <!-- Lista rolável de veículos -->
+                    <div id="vehicle-list" class="flex flex-col gap-2.5 overflow-y-auto pr-1">
+                        <!-- Itens gerados dinamicamente -->
+                    </div>
+                </div>
+
+            </aside>
+
+            <!-- COLUNA DIREITA: Editor Visual Principal do Veículo Selecionado -->
+            <section class="flex-1 w-full flex flex-col gap-5">
+
+                <!-- Estado Vazio (Quando não há veículos) -->
+                <div id="empty-editor" class="bg-gray-900 rounded-2xl border-2 border-dashed border-gray-800 p-12 flex flex-col items-center justify-center text-center min-h-[560px]">
+                    <div class="bg-gray-800/80 p-5 rounded-full mb-4 text-blue-400">
+                        <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                    </div>
+                    <h3 class="text-xl font-bold text-white mb-2">Nenhum veículo selecionado</h3>
+                    <p class="text-sm text-gray-400 max-w-md mb-6">
+                        Adicione uma ou várias fotos de veículos clicando no botão abaixo, arrastando arquivos para a tela ou pressionando <strong class="text-gray-200">Ctrl + V</strong>.
+                    </p>
+                    <button onclick="document.getElementById('vehicle-input').click()" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition shadow-lg shadow-blue-900/30 flex items-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        Selecionar Fotos de Veículos
+                    </button>
+                </div>
+
+                <!-- Workspace do Veículo Ativo -->
+                <div id="active-editor" class="hidden flex flex-col gap-4">
+                    
+                    <!-- Barra de Identificação (Modelo, Placa e Nome do Arquivo) -->
+                    <div class="bg-gray-900 rounded-2xl p-5 border border-gray-800 shadow-xl">
+                        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1">
+                                <div>
+                                    <label for="input-model" class="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1.5">
+                                        Modelo do Veículo
+                                    </label>
+                                    <input type="text" id="input-model" placeholder="Ex: Honda Civic Touring" 
+                                        class="w-full bg-gray-950 border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-600 outline-none transition">
+                                </div>
+                                <div>
+                                    <label for="input-plate" class="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1.5">
+                                        Placa
+                                    </label>
+                                    <input type="text" id="input-plate" placeholder="Ex: ABC-1234" 
+                                        class="w-full bg-gray-950 border border-gray-700 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-600 uppercase outline-none transition">
+                                </div>
+                            </div>
+
+                            <!-- Preview do Nome do Arquivo + Download Individual -->
+                            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                                <div class="bg-gray-950 border border-gray-800 rounded-xl px-3.5 py-2 text-xs">
+                                    <span class="text-gray-500 block">Arquivo de saída:</span>
+                                    <span id="filename-preview" class="text-blue-400 font-mono font-semibold truncate block max-w-[220px]">veiculo-1.jpg</span>
+                                </div>
+                                <button id="download-single-btn" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm py-2.5 px-4 rounded-xl transition flex items-center justify-center gap-2 shrink-0 shadow-lg shadow-blue-950/50">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                    <span>Baixar Esta (1440×1080)</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Área do Canvas Interativo (1440x1080) -->
+                    <div class="bg-gray-900 rounded-2xl p-4 border border-gray-800 shadow-2xl">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
+                            <div class="flex items-center gap-2 text-xs text-gray-400">
+                                <span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
+                                <span>Arraste a imagem diretamente para ajustar a posição dentro da moldura</span>
+                            </div>
+
+                            <!-- Controles de Posição Fina e Zoom -->
+                            <div class="flex flex-wrap items-center gap-2">
+                                <!-- Zoom -->
+                                <div class="flex items-center gap-1.5 bg-gray-950 border border-gray-800 rounded-lg px-2.5 py-1">
+                                    <span class="text-[11px] text-gray-400">Zoom:</span>
+                                    <button id="zoom-out-btn" title="Diminuir Zoom" class="text-gray-300 hover:text-white px-1 font-bold">-</button>
+                                    <span id="zoom-value" class="text-xs font-mono text-blue-400 w-10 text-center">100%</span>
+                                    <button id="zoom-in-btn" title="Aumentar Zoom" class="text-gray-300 hover:text-white px-1 font-bold">+</button>
+                                </div>
+
+                                <!-- Setas de Ajuste Fino -->
+                                <div class="flex items-center bg-gray-950 border border-gray-800 rounded-lg p-0.5">
+                                    <button id="nudge-left" title="Mover para Esquerda" class="p-1.5 text-gray-400 hover:text-white hover:bg-gray-800 rounded">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                                    </button>
+                                    <button id="nudge-up" title="Mover para Cima" class="p-1.5 text-gray-400 hover:text-white hover:bg-gray-800 rounded">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"></path></svg>
+                                    </button>
+                                    <button id="nudge-down" title="Mover para Baixo" class="p-1.5 text-gray-400 hover:text-white hover:bg-gray-800 rounded">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                                    </button>
+                                    <button id="nudge-right" title="Mover para Direita" class="p-1.5 text-gray-400 hover:text-white hover:bg-gray-800 rounded">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                                    </button>
+                                </div>
+
+                                <button id="reset-pos-btn" class="text-xs bg-gray-800 hover:bg-gray-700 text-gray-200 px-2.5 py-1.5 rounded-lg border border-gray-700 transition">
+                                    Centralizar
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Container do Canvas com proporção 4:3 (1440x1080) -->
+                        <div class="relative w-full bg-black rounded-xl overflow-hidden border border-gray-800 shadow-inner">
+                            <canvas id="main-canvas" width="1440" height="1080" class="w-full h-auto aspect-[4/3] block canvas-draggable"></canvas>
+                        </div>
+
+                        <!-- Navegação Rápida Entre Veículos -->
+                        <div class="flex items-center justify-between mt-3 pt-2 border-t border-gray-800/80 text-xs text-gray-400">
+                            <button id="prev-vehicle-btn" class="flex items-center gap-1 hover:text-white disabled:opacity-30 disabled:pointer-events-none py-1 px-2 rounded-lg hover:bg-gray-800 transition">
+                                ← Anterior
+                            </button>
+                            <span id="editor-counter" class="font-medium text-gray-300">Veículo 1 de 1</span>
+                            <button id="next-vehicle-btn" class="flex items-center gap-1 hover:text-white disabled:opacity-30 disabled:pointer-events-none py-1 px-2 rounded-lg hover:bg-gray-800 transition">
+                                Próximo →
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        // =========================================================================
+        // CONFIGURAÇÕES GLOBAIS E ESTADO DA APLICAÇÃO
+        // =========================================================================
+        const CANVAS_WIDTH = 1440;
+        const CANVAS_HEIGHT = 1080;
+
+        const state = {
+            frameImage: null,
+            vehicles: [], // { id, image, src, model, plate, offsetX, offsetY, zoom, blur }
+            activeIndex: -1,
+            globalBlur: 0,
+            syncBlur: true
+        };
+
+        // Referências do DOM
+        const canvas = document.getElementById('main-canvas');
+        const ctx = canvas.getContext('2d');
+
+        const frameInput = document.getElementById('frame-input');
+        const framePreviewBox = document.getElementById('frame-preview-box');
+        const frameThumbnail = document.getElementById('frame-thumbnail');
+        const removeFrameBtn = document.getElementById('remove-frame-btn');
+
+        const vehicleInput = document.getElementById('vehicle-input');
+        const dropzone = document.getElementById('dropzone');
+        const vehicleListEl = document.getElementById('vehicle-list');
+        const vehicleCountEl = document.getElementById('vehicle-count');
+
+        const blurSlider = document.getElementById('blur-slider');
+        const blurValueDisplay = document.getElementById('blur-value');
+        const syncBlurCheckbox = document.getElementById('sync-blur-checkbox');
+
+        const emptyEditor = document.getElementById('empty-editor');
+        const activeEditor = document.getElementById('active-editor');
+
+        const inputModel = document.getElementById('input-model');
+        const inputPlate = document.getElementById('input-plate');
+        const filenamePreview = document.getElementById('filename-preview');
+
+        const zoomValueEl = document.getElementById('zoom-value');
+        const downloadSingleBtn = document.getElementById('download-single-btn');
+        const downloadZipBtn = document.getElementById('download-zip-btn');
+        const zipBtnText = document.getElementById('zip-btn-text');
+
+        // =========================================================================
+        // UTILITÁRIOS (TOAST E SANITIZAÇÃO DE NOME DE ARQUIVO)
+        // =========================================================================
+        let toastTimeout;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            toastMsg.textContent = message;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        function sanitizeFilename(str) {
+            return str
+                .replace(/[<>:"/\\|?*\x00-\x1F]/g, '') // Remove caracteres proibidos em sistemas de arquivos
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function buildVehicleFilename(vehicle, index) {
+            const model = sanitizeFilename(vehicle.model || '');
+            const plate = sanitizeFilename((vehicle.plate || '').toUpperCase());
+
+            let baseName = '';
+            if (model && plate) {
+                baseName = `${model} - ${plate}`;
+            } else if (model) {
+                baseName = model;
+            } else if (plate) {
+                baseName = plate;
+            } else {
+                baseName = `veiculo-${index + 1}`;
+            }
+            return `${baseName}.jpg`;
+        }
+
+        // =========================================================================
+        // 1. GERENCIAMENTO DA MOLDURA GLOBAL (PNG SOBREPOSTO)
+        // =========================================================================
+        frameInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                loadFrameFile(e.target.files[0]);
+            }
+        });
+
+        function loadFrameFile(file) {
+            const img = new Image();
+            img.onload = () => {
+                state.frameImage = img;
+                frameThumbnail.src = img.src;
+                framePreviewBox.classList.remove('hidden');
+                removeFrameBtn.classList.remove('hidden');
+                renderActiveCanvas();
+                showToast('Moldura aplicada com sucesso!');
+            };
+            img.src = URL.createObjectURL(file);
+        }
+
+        removeFrameBtn.addEventListener('click', () => {
+            state.frameImage = null;
+            frameInput.value = '';
+            framePreviewBox.classList.add('hidden');
+            removeFrameBtn.classList.add('hidden');
+            renderActiveCanvas();
+        });
+
+        // =========================================================================
+        // 2. ADIÇÃO E GERENCIAMENTO DE VEÍCULOS (UPLOAD, DRAG & DROP, CTRL+V)
+        // =========================================================================
+        function addVehicleImage(file) {
+            if (!file || !file.type.startsWith('image/')) return;
+
+            const img = new Image();
+            img.onload = () => {
+                const newVehicle = {
+                    id: Date.now() + Math.random(),
+                    image: img,
+                    src: img.src,
+                    model: '',
+                    plate: '',
+                    offsetX: 0,
+                    offsetY: 0,
+                    zoom: 1.0,
+                    blur: state.globalBlur
+                };
+
+                state.vehicles.push(newVehicle);
+                state.activeIndex = state.vehicles.length - 1;
+                syncUI();
+                showToast('Veículo adicionado!');
+            };
+            img.src = URL.createObjectURL(file);
+        }
+
+        vehicleInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                Array.from(e.target.files).forEach(file => addVehicleImage(file));
+                vehicleInput.value = '';
+            }
+        });
+
+        // Suporte a Ctrl+V em qualquer lugar da janela
+        window.addEventListener('paste', (e) => {
+            const items = (e.clipboardData || e.originalEvent?.clipboardData)?.items;
+            if (!items) return;
+            for (let i = 0; i < items.length; i++) {
+                if (items[i].type.startsWith('image/')) {
+                    const blob = items[i].getAsFile();
+                    addVehicleImage(blob);
+                }
+            }
+        });
+
+        // Drag & Drop na Dropzone e na janela
+        dropzone.addEventListener('click', () => vehicleInput.click());
+        
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+            });
+        });
+
+        dropzone.addEventListener('dragover', () => dropzone.classList.add('border-blue-500', 'bg-blue-950/20'));
+        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('border-blue-500', 'bg-blue-950/20'));
+        dropzone.addEventListener('drop', (e) => {
+            dropzone.classList.remove('border-blue-500', 'bg-blue-950/20');
+            if (e.dataTransfer.files.length > 0) {
+                Array.from(e.dataTransfer.files).forEach(file => addVehicleImage(file));
+            }
+        });
+
+        function selectVehicle(index) {
+            if (index >= 0 && index < state.vehicles.length) {
+                state.activeIndex = index;
+                syncUI();
+            }
+        }
+
+        function removeVehicle(index) {
+            state.vehicles.splice(index, 1);
+            if (state.vehicles.length === 0) {
+                state.activeIndex = -1;
+            } else if (state.activeIndex >= state.vehicles.length) {
+                state.activeIndex = state.vehicles.length - 1;
+            }
+            syncUI();
+        }
+
+        // =========================================================================
+        // 3. IDENTIFICAÇÃO POR VEÍCULO (MODELO E PLACA)
+        // =========================================================================
+        inputModel.addEventListener('input', (e) => {
+            const v = state.vehicles[state.activeIndex];
+            if (!v) return;
+            v.model = e.target.value;
+            updateFilenamePreview();
+            renderVehicleList();
+        });
+
+        inputPlate.addEventListener('input', (e) => {
+            const v = state.vehicles[state.activeIndex];
+            if (!v) return;
+            v.plate = e.target.value.toUpperCase();
+            e.target.value = v.plate;
+            updateFilenamePreview();
+            renderVehicleList();
+        });
+
+        function updateFilenamePreview() {
+            const v = state.vehicles[state.activeIndex];
+            if (!v) return;
+            filenamePreview.textContent = buildVehicleFilename(v, state.activeIndex);
+        }
+
+        // =========================================================================
+        // 4. CONTROLE DE DESFOQUE (ESTILO VOLUME)
+        // =========================================================================
+        function updateSliderVisual() {
+            const val = blurSlider.value;
+            const max = blurSlider.max;
+            const pct = (val / max) * 100;
+            blurSlider.style.background = `linear-gradient(to right, #3b82f6 ${pct}%, #374151 ${pct}%)`;
+            blurValueDisplay.textContent = `${val}px`;
+        }
+
+        blurSlider.addEventListener('input', (e) => {
+            const val = parseInt(e.target.value, 10);
+            state.globalBlur = val;
+            updateSliderVisual();
+
+            if (state.syncBlur) {
+                state.vehicles.forEach(v => v.blur = val);
+            } else if (state.activeIndex >= 0) {
+                state.vehicles[state.activeIndex].blur = val;
+            }
+            renderActiveCanvas();
+        });
+
+        syncBlurCheckbox.addEventListener('change', (e) => {
+            state.syncBlur = e.target.checked;
+            if (state.syncBlur) {
+                state.vehicles.forEach(v => v.blur = state.globalBlur);
+                renderActiveCanvas();
+            }
+        });
+
+        updateSliderVisual();
+
+        // =========================================================================
+        // 5. POSICIONAMENTO INTERATIVO (ARRASTAR / PAN E ZOOM) NO CANVAS
+        // =========================================================================
+        let isDragging = false;
+        let dragStartX = 0;
+        let dragStartY = 0;
+        let initialOffsetX = 0;
+        let initialOffsetY = 0;
+
+        function getCanvasPointerCoords(e) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = CANVAS_WIDTH / rect.width;
+            const scaleY = CANVAS_HEIGHT / rect.height;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: (clientX - rect.left) * scaleX,
+                y: (clientY - rect.top) * scaleY
+            };
+        }
+
+        function startDrag(e) {
+            const v = state.vehicles[state.activeIndex];
+            if (!v) return;
+            isDragging = true;
+            const coords = getCanvasPointerCoords(e);
+            dragStartX = coords.x;
+            dragStartY = coords.y;
+            initialOffsetX = v.offsetX;
+            initialOffsetY = v.offsetY;
+        }
+
+        function moveDrag(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+            const v = state.vehicles[state.activeIndex];
+            if (!v) return;
+            const coords = getCanvasPointerCoords(e);
+            v.offsetX = initialOffsetX + (coords.x - dragStartX);
+            v.offsetY = initialOffsetY + (coords.y - dragStartY);
+            renderActiveCanvas();
+        }
+
+        function endDrag() {
+            isDragging = false;
+        }
+
+        canvas.addEventListener('mousedown', startDrag);
+        window.addEventListener('mousemove', moveDrag);
+        window.addEventListener('mouseup', endDrag);
+
+        canvas.addEventListener('touchstart', startDrag, { passive: false });
+        window.addEventListener('touchmove', moveDrag, { passive: false });
+        window.addEventListener('touchend', endDrag);
+
+        // Zoom com scroll do mouse sobre o canvas
+        canvas.addEventListener('wheel', (e) => {
+            const v = state.vehicles[state.activeIndex];
+            if (!v) return;
+            e.preventDefault();
+            const delta = e.deltaY < 0 ? 0.05 : -0.05;
+            v.zoom = Math.min(2.5, Math.max(0.5, Number((v.zoom + delta).toFixed(2))));
+            zoomValueEl.textContent = `${Math.round(v.zoom * 100)}%`;
+            renderActiveCanvas();
+        }, { passive: false });
+
+        // Botões de ajuste fino e zoom
+        document.getElementById('zoom-in-btn').addEventListener('click', () => {
+            const v = state.vehicles[state.activeIndex];
+            if (!v) return;
+            v.zoom = Math.min(2.5, Number((v.zoom + 0.05).toFixed(2)));
+            zoomValueEl.textContent = `${Math.round(v.zoom * 100)}%`;
+            renderActiveCanvas();
+        });
+
+        document.getElementById('zoom-out-btn').addEventListener('click', () => {
+            const v = state.vehicles[state.activeIndex];
+            if (!v) return;
+            v.zoom = Math.max(0.5, Number((v.zoom - 0.05).toFixed(2)));
+            zoomValueEl.textContent = `${Math.round(v.zoom * 100)}%`;
+            renderActiveCanvas();
+        });
+
+        const NUDGE_STEP = 15;
+        document.getElementById('nudge-left').addEventListener('click', () => { nudgePosition(-NUDGE_STEP, 0); });
+        document.getElementById('nudge-right').addEventListener('click', () => { nudgePosition(NUDGE_STEP, 0); });
+        document.getElementById('nudge-up').addEventListener('click', () => { nudgePosition(0, -NUDGE_STEP); });
+        document.getElementById('nudge-down').addEventListener('click', () => { nudgePosition(0, NUDGE_STEP); });
+
+        function nudgePosition(dx, dy) {
+            const v = state.vehicles[state.activeIndex];
+            if (!v) return;
+            v.offsetX += dx;
+            v.offsetY += dy;
+            renderActiveCanvas();
+        }
+
+        document.getElementById('reset-pos-btn').addEventListener('click', () => {
+            const v = state.vehicles[state.activeIndex];
+            if (!v) return;
+            v.offsetX = 0;
+            v.offsetY = 0;
+            v.zoom = 1.0;
+            zoomValueEl.textContent = '100%';
+            renderActiveCanvas();
+        });
+
+        // Navegação Anterior / Próximo
+        document.getElementById('prev-vehicle-btn').addEventListener('click', () => selectVehicle(state.activeIndex - 1));
+        document.getElementById('next-vehicle-btn').addEventListener('click', () => selectVehicle(state.activeIndex + 1));
+
+        // =========================================================================
+        // 6. MOTOR DE RENDERIZAÇÃO (1440x1080)
+        // =========================================================================
+        function drawVehicleOnContext(targetCtx, vehicle) {
+            targetCtx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+            
+            // Fundo escuro padrão caso a imagem seja afastada/reduzida
+            targetCtx.fillStyle = '#09090b';
+            targetCtx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            if (vehicle && vehicle.image) {
+                const img = vehicle.image;
+                const imgRatio = img.width / img.height;
+                const canvasRatio = CANVAS_WIDTH / CANVAS_HEIGHT;
+
+                let baseWidth, baseHeight;
+                if (imgRatio > canvasRatio) {
+                    baseHeight = CANVAS_HEIGHT;
+                    baseWidth = img.width * (CANVAS_HEIGHT / img.height);
+                } else {
+                    baseWidth = CANVAS_WIDTH;
+                    baseHeight = img.height * (CANVAS_WIDTH / img.width);
+                }
+
+                const renderWidth = baseWidth * vehicle.zoom;
+                const renderHeight = baseHeight * vehicle.zoom;
+
+                const x = (CANVAS_WIDTH - renderWidth) / 2 + vehicle.offsetX;
+                const y = (CANVAS_HEIGHT - renderHeight) / 2 + vehicle.offsetY;
+
+                targetCtx.save();
+                if (vehicle.blur > 0) {
+                    targetCtx.filter = `blur(${vehicle.blur}px)`;
+                }
+                targetCtx.drawImage(img, x, y, renderWidth, renderHeight);
+                targetCtx.restore();
+            }
+
+            // Desenha a Moldura PNG sobreposta (sem desfoque)
+            if (state.frameImage) {
+                targetCtx.drawImage(state.frameImage, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+            }
+        }
+
+        function renderActiveCanvas() {
+            const v = state.vehicles[state.activeIndex];
+            drawVehicleOnContext(ctx, v);
+        }
+
+        // =========================================================================
+        // 7. ATUALIZAÇÃO DA INTERFACE E LISTA DE VEÍCULOS
+        // =========================================================================
+        function renderVehicleList() {
+            vehicleListEl.innerHTML = '';
+            vehicleCountEl.textContent = state.vehicles.length;
+
+            state.vehicles.forEach((v, idx) => {
+                const isActive = idx === state.activeIndex;
+                const titleText = v.model || v.plate
+                    ? `${v.model || 'Sem modelo'}${v.plate ? ' • ' + v.plate : ''}`
+                    : `Veículo #${idx + 1}`;
+
+                const item = document.createElement('div');
+                item.className = `flex items-center gap-3 p-2 rounded-xl border cursor-pointer transition ${
+                    isActive 
+                        ? 'bg-blue-950/40 border-blue-500 shadow-md' 
+                        : 'bg-gray-950/70 border-gray-800 hover:border-gray-700'
+                }`;
+                item.onclick = () => selectVehicle(idx);
+
+                item.innerHTML = `
+                    <img src="${v.src}" class="w-14 h-10 object-cover rounded-lg bg-black shrink-0 border border-gray-800" alt="Thumb">
+                    <div class="flex-1 min-w-0">
+                        <p class="text-xs font-semibold text-white truncate">${titleText}</p>
+                        <p class="text-[11px] text-gray-400 font-mono truncate">${buildVehicleFilename(v, idx)}</p>
+                    </div>
+                    <button title="Remover veículo" class="remove-item-btn text-gray-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-gray-800 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>
+                `;
+
+                item.querySelector('.remove-item-btn').onclick = (e) => {
+                    e.stopPropagation();
+                    removeVehicle(idx);
+                };
+
+                vehicleListEl.appendChild(item);
+            });
+        }
+
+        function syncUI() {
+            const count = state.vehicles.length;
+            zipBtnText.textContent = `Baixar Todas em ZIP (${count})`;
+            downloadZipBtn.disabled = count === 0;
+
+            renderVehicleList();
+
+            if (count === 0 || state.activeIndex < 0) {
+                emptyEditor.classList.remove('hidden');
+                activeEditor.classList.add('hidden');
+                return;
+            }
+
+            emptyEditor.classList.add('hidden');
+            activeEditor.classList.remove('hidden');
+
+            const v = state.vehicles[state.activeIndex];
+            inputModel.value = v.model;
+            inputPlate.value = v.plate;
+            updateFilenamePreview();
+
+            zoomValueEl.textContent = `${Math.round(v.zoom * 100)}%`;
+
+            if (!state.syncBlur) {
+                blurSlider.value = v.blur;
+                updateSliderVisual();
+            }
+
+            document.getElementById('editor-counter').textContent = `Veículo ${state.activeIndex + 1} de ${count}`;
+            document.getElementById('prev-vehicle-btn').disabled = state.activeIndex === 0;
+            document.getElementById('next-vehicle-btn').disabled = state.activeIndex === count - 1;
+
+            renderActiveCanvas();
+        }
+
+        // =========================================================================
+        // 8. EXPORTAÇÃO INDIVIDUAL E DOWNLOAD EM LOTE (.ZIP)
+        // =========================================================================
+        downloadSingleBtn.addEventListener('click', () => {
+            const v = state.vehicles[state.activeIndex];
+            if (!v) return;
+
+            renderActiveCanvas();
+            canvas.toBlob((blob) => {
+                if (!blob) return;
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.download = buildVehicleFilename(v, state.activeIndex);
+                link.href = url;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                showToast(`Baixado: ${link.download}`);
+            }, 'image/jpeg', 0.95);
+        });
+
+        downloadZipBtn.addEventListener('click', async () => {
+            if (state.vehicles.length === 0) return;
+
+            downloadZipBtn.disabled = true;
+            const originalLabel = zipBtnText.textContent;
+
+            try {
+                const zip = new JSZip();
+                const offscreenCanvas = document.createElement('canvas');
+                offscreenCanvas.width = CANVAS_WIDTH;
+                offscreenCanvas.height = CANVAS_HEIGHT;
+                const offscreenCtx = offscreenCanvas.getContext('2d');
+
+                const usedNames = new Map();
+
+                for (let i = 0; i < state.vehicles.length; i++) {
+                    zipBtnText.textContent = `Gerando ${i + 1}/${state.vehicles.length}...`;
+                    const v = state.vehicles[i];
+
+                    drawVehicleOnContext(offscreenCtx, v);
+
+                    // Evita sobrescrever arquivos com nomes idênticos dentro do ZIP
+                    let fileName = buildVehicleFilename(v, i);
+                    const lowerName = fileName.toLowerCase();
+                    if (usedNames.has(lowerName)) {
+                        const count = usedNames.get(lowerName) + 1;
+                        usedNames.set(lowerName, count);
+                        fileName = fileName.replace(/\.jpg$/i, ` (${count}).jpg`);
+                    } else {
+                        usedNames.set(lowerName, 1);
+                    }
+
+                    const blob = await new Promise(resolve => offscreenCanvas.toBlob(resolve, 'image/jpeg', 0.95));
+                    zip.file(fileName, blob);
+                }
+
+                zipBtnText.textContent = 'Compactando ZIP...';
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+
+                const link = document.createElement('a');
+                const dateStamp = new Date().toISOString().slice(0, 10);
+                link.download = `veiculos-1440x1080-${dateStamp}.zip`;
+                link.href = URL.createObjectURL(zipBlob);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(link.href);
+
+                showToast(`${state.vehicles.length} imagens exportadas no ZIP!`);
+            } catch (err) {
+                console.error(err);
+                showToast('Erro ao gerar arquivo ZIP.');
+            } finally {
+                downloadZipBtn.disabled = false;
+                zipBtnText.textContent = `Baixar Todas em ZIP (${state.vehicles.length})`;
+            }
+        });
+    </script>
+</body>
+</html>
