@@ -18,5 +18,10 @@
   "nome": "Análise rápida de veículo",
   "desc": "Km e FIPE de um veículo, digitando os dados.",
   "arquivo": "programas/analise-rapida.html"
+ },
+ {
+  "nome": "Gerador de imagens desfocadas",
+  "desc": "Carros em preparação anunciados com a foto desfocada",
+  "arquivo": "programas/gerador-de-imagens-desfocadas.html"
  }
 ]
